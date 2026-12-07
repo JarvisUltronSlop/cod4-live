@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Install cod4-live
+Comment=Download and install cod4-live for Steam Deck
+Icon=steam
+Terminal=true
+Exec=sh -c "curl -fL --progress-bar -o /tmp/cod4-live-steamos.sh https://github.com/JarvisUltronSlop/cod4-live/releases/latest/download/cod4-live-steamos.sh || { kdialog --error 'Could not download cod4-live. Check the Steam Deck is online, then open this file again.'; exit 1; }; exec bash /tmp/cod4-live-steamos.sh"
+Categories=Game;

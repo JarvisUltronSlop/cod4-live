@@ -10,9 +10,19 @@ changes your original Steam game folder.
   account that owns it. Launch it once from Steam so it gets a Proton version.
 - Switch to Desktop Mode (Steam button → Power → Switch to Desktop).
 
-## Install
+## Install (no typing)
 
-Open **Konsole** from the app menu and paste this line (Ctrl+Shift+V):
+1. In the Deck's browser, open the
+   [latest release](https://github.com/JarvisUltronSlop/cod4-live/releases/latest)
+   and tap `cod4-live-steamdeck-install.desktop` to download it.
+2. Open **Dolphin** (the file manager), go to **Downloads** and tap the file.
+3. KDE asks whether to trust or run it. Choose **Continue** (or **Execute**).
+
+A terminal window shows the download, then the installer below runs.
+
+## Install from Konsole
+
+Or open **Konsole** from the app menu and paste this line (Ctrl+Shift+V):
 
 ```sh
 curl -fL -o ~/Downloads/cod4-live-steamos.sh https://github.com/JarvisUltronSlop/cod4-live/releases/latest/download/cod4-live-steamos.sh && bash ~/Downloads/cod4-live-steamos.sh

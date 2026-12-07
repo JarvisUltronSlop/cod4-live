@@ -17,8 +17,9 @@ Download the [cod4-live 0.1.3 release](https://github.com/JarvisUltronSlop/cod4-
 to install without developer tools. Keep the vanilla Steam game installed, confirm
 the detected source folder, and select a separate output folder for cod4-live.
 
-Steam Deck users only need one file, `cod4-live-steamos.sh`. In Desktop Mode,
-open Konsole and run:
+Steam Deck users: in Desktop Mode, download `cod4-live-steamdeck-install.desktop`
+from the latest release, tap it in Dolphin's Downloads folder and choose
+Continue. No typing needed. Or open Konsole and run:
 
 ```sh
 curl -fL -o ~/Downloads/cod4-live-steamos.sh https://github.com/JarvisUltronSlop/cod4-live/releases/latest/download/cod4-live-steamos.sh && bash ~/Downloads/cod4-live-steamos.sh

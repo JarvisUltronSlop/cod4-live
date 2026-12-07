@@ -1,8 +1,10 @@
 # cod4-live 0.1.3 for Windows and Steam Deck
 
-Steam Deck install is now one file: `cod4-live-steamos.sh`.
+Steam Deck install, no typing: in Desktop Mode, download
+`cod4-live-steamdeck-install.desktop` below, open Dolphin → Downloads, tap the
+file and choose **Continue**. It downloads and runs `cod4-live-steamos.sh`.
 
-In Desktop Mode, open Konsole and run:
+Or open Konsole and run:
 
 ```sh
 curl -fL -o ~/Downloads/cod4-live-steamos.sh https://github.com/JarvisUltronSlop/cod4-live/releases/latest/download/cod4-live-steamos.sh && bash ~/Downloads/cod4-live-steamos.sh

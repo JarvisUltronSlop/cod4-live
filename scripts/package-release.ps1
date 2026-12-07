@@ -33,6 +33,7 @@ $files = [ordered]@{
     'INSTALL.txt' = 'docs/INSTALLER.md'
     'INSTALL-STEAMOS.txt' = 'docs/INSTALL-STEAMOS.md'
     'cod4-live-steamos.sh' = 'dist/cod4-live-steamos.sh'
+    'cod4-live-steamdeck-install.desktop' = 'scripts/cod4-live-steamdeck-install.desktop'
     'build.json' = 'dist/build.json'
 }
 foreach ($entry in $files.GetEnumerator()) {

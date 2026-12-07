@@ -30,6 +30,7 @@ struct Wizard {
         cancel{};
     HFONT font{}, titleFont{};
     unsigned dpi = 96;
+    bool proton = false;
     bool busy = false, finished = false, runtimeTermsAccepted = false;
     std::atomic_bool cancellation = false;
     std::thread worker;
@@ -45,6 +46,8 @@ struct Wizard {
         return Control(window, type, text, id, x, y, w, h, style, font, dpi);
     }
     void Create() {
+        const auto ntdll = GetModuleHandleW(L"ntdll.dll");
+        proton = ntdll && GetProcAddress(ntdll, "wine_get_version");
         DarkTitleBar(window);
         dpi = GetDpiForWindow(window);
         font = CreateFontW(-MulDiv(15, dpi, 96), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0,
@@ -66,7 +69,8 @@ struct Wizard {
             C(L"EDIT", output.c_str(), Destination, 28, 247, 495, 29, WS_TABSTOP | ES_AUTOHSCROLL);
         C(L"BUTTON", L"Browse…", BrowseDestination, 535, 247, 105, 30, WS_TABSTOP);
         C(L"STATIC", L"Steam Call of Duty 4 (2007) folder", 0, 28, 151, 600, 22);
-        C(L"STATIC", L"Standalone output folder", 0, 28, 220, 600, 22);
+        C(L"STATIC", proton ? L"Standalone output folder (keep the default for Proton)"
+                            : L"Standalone output folder", 0, 28, 220, 600, 22);
         progress = C(PROGRESS_CLASSW, L"", 0, 28, 299, 612, 22);
         status = C(L"STATIC", L"", 0, 28, 333, 612, 30);
         next = C(L"BUTTON", L"Install", Next, 405, 416, 115, 32, WS_TABSTOP | BS_DEFPUSHBUTTON);
@@ -78,9 +82,11 @@ struct Wizard {
             : L"Steam CoD4 detected. Choose where to install cod4-live.");
     }
     void ShowFolders() {
-        SetWindowTextW(description,
-                       L"Select your Steam CoD4 installation and a separate empty output folder.\r\n"
-                       L"Your original game installation will remain unchanged.");
+        SetWindowTextW(description, proton
+                       ? L"Steam Deck / Proton: keep the default output folder inside the CoD4 prefix.\r\n"
+                         L"Your original Steam game installation will remain unchanged."
+                       : L"Select your Steam CoD4 installation and a separate empty output folder.\r\n"
+                         L"Your original game installation will remain unchanged.");
         EnableWindow(source, TRUE);
         EnableWindow(GetDlgItem(window, BrowseSource), TRUE);
         EnableWindow(destination, TRUE);

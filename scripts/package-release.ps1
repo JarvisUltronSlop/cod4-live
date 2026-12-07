@@ -23,6 +23,9 @@ $files = [ordered]@{
     "cod4-live-$version-source.zip" = 'dist/cod4-live-source.zip'
     "OpenAL-Soft-$($pins.OpenAL.version)-source.zip" = 'dist/OpenAL-Soft-source.zip'
     'INSTALL.txt' = 'docs/INSTALLER.md'
+    'INSTALL-STEAMOS.txt' = 'docs/INSTALL-STEAMOS.md'
+    'install-steamos.sh' = 'scripts/install-steamos.sh'
+    'install-steamos.py' = 'scripts/install-steamos.py'
     'build.json' = 'dist/build.json'
 }
 foreach ($entry in $files.GetEnumerator()) {

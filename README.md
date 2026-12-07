@@ -13,9 +13,16 @@ folder. It installs our compiled Win32/DX9 client/server and copies the player's
 retail assets locally. It never modifies the original Steam installation. Retail
 assets and proprietary middleware are excluded from this repository and installer.
 
-Download the [Windows 0.1.1 installer](https://github.com/JarvisUltronSlop/cod4-live/releases/tag/v0.1.1)
+Download the [cod4-live 0.1.2 release](https://github.com/JarvisUltronSlop/cod4-live/releases/tag/v0.1.2)
 to install without developer tools. Keep the vanilla Steam game installed, confirm
 the detected source folder, and select a separate output folder for cod4-live.
+
+Steam Deck users can download the Windows setup plus `install-steamos.sh` and
+`install-steamos.py` from the same release. Run the helper in Desktop Mode; it
+detects Steam's app-7940 library, runs setup in that game's Proton prefix, and
+creates a launcher you can add to Steam for Steam Input. This remains the Win32
+client running through Proton, not a native Linux build. See
+[`docs/INSTALLER.md`](docs/INSTALLER.md) for the short setup steps.
 
 ## Controller play
 

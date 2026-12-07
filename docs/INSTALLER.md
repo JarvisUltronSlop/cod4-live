@@ -4,7 +4,7 @@ Own and install Steam's Call of Duty 4: Modern Warfare (2007), app 7940.
 Modern Warfare Remastered and later games do not provide the correct data.
 
 1. Download the Windows installer from the [GitHub release](https://github.com/JarvisUltronSlop/cod4-live/releases)
-   and run it (`cod4-live-0.1.1-windows-setup.exe` for version 0.1.1).
+   and run it (`cod4-live-0.1.2-windows-setup.exe` for version 0.1.2).
 2. Select the vanilla Steam CoD4 directory containing `iw3mp.exe`, `main`, `zone`,
    and `localization.txt`. Setup reads Steam's app-7940 installation manifest
    across its libraries; use Browse if automatic detection cannot find it.
@@ -91,4 +91,34 @@ installation supplies Bink runtime files; audio uses the existing KisakCOD OpenA
 `cod4-live-source.zip` and `OpenAL-Soft-source.zip` alongside every installer to
 provide corresponding source, including the statically linked audio library.
 GitHub release assets add their version numbers to these source archive names.
+
+## Steam Deck / SteamOS
+
+The Deck helper runs the Windows client through Proton; it is not a native Linux
+build. Install Steam's Call of Duty 4 (2007, app 7940) and sign in to the owning
+account. In Desktop Mode, download these three files from the release into the
+same folder:
+
+- `cod4-live-0.1.2-windows-setup.exe`
+- `install-steamos.sh`
+- `install-steamos.py`
+
+Open Konsole in that folder and run:
+
+```sh
+bash ./install-steamos.sh
+```
+
+The helper finds app 7940 in Steam's libraries, selects an installed Proton
+version, and launches setup in CoD4's Proton prefix. Keep the Windows setup's
+default `C:` output folder; it installs `cod4-live` inside that prefix. The
+helper creates a KDE app-menu launcher at `cod4-live` and a Steam Deck launcher
+under `~/.local/share/cod4-live/`.
+
+For controller support, open Steam in Desktop Mode, choose **Games → Add a
+Non-Steam Game**, browse to `~/.local/share/cod4-live/cod4-live-steamos.sh`, and
+add it. In the new Steam entry's Controller settings, choose a **Gamepad**
+layout. Leave Steam's compatibility override off: the launcher selects the
+CoD4 Proton prefix and app ID itself. Keep Steam signed in while playing so
+direct ownership verification can complete.
 Private GitHub backup alone does not provide source access to binary recipients.

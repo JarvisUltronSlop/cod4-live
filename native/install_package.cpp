@@ -18,6 +18,27 @@ namespace live::setup {
 namespace fs = std::filesystem;
 namespace {
 fs::path normalized(const fs::path &p) { return fs::weakly_canonical(fs::absolute(p)); }
+bool runningUnderWine() {
+    const auto ntdll = GetModuleHandleW(L"ntdll.dll");
+    return ntdll && GetProcAddress(ntdll, "wine_get_version");
+}
+fs::path steamPath(const std::wstring &value) {
+    if (runningUnderWine() && !value.empty() && value.front() == L'/') {
+        auto windowsPath = value;
+        std::replace(windowsPath.begin(), windowsPath.end(), L'/', L'\\');
+        return fs::path(L"Z:" + windowsPath);
+    }
+    return fs::path(value);
+}
+fs::path steamPath(std::string_view value) {
+    return steamPath(live::desktop::Wide(value));
+}
+fs::path steamRootFromEnvironment() {
+    wchar_t value[32768]{};
+    const auto length = GetEnvironmentVariableW(L"STEAM_COMPAT_CLIENT_INSTALL_PATH", value,
+                                                 static_cast<DWORD>(std::size(value)));
+    return length && length < std::size(value) ? steamPath(std::wstring(value, length)) : fs::path{};
+}
 bool inside(const fs::path &path, const fs::path &root) {
     auto a = normalized(path).wstring(), b = normalized(root).wstring();
     for (auto &ch : a)
@@ -30,6 +51,11 @@ bool inside(const fs::path &path, const fs::path &root) {
 bool reparse(const fs::path &p) {
     auto at = p;
     while (!at.empty()) {
+        // Proton exposes the host filesystem as Z:. That drive root is Wine's
+        // mapping, not a user-created reparse point. Continue checking every
+        // actual path component below it so symlink protections still apply.
+        if (runningUnderWine() && _wcsicmp(at.c_str(), L"Z:\\") == 0)
+            break;
         auto flags = GetFileAttributesW(at.c_str());
         if (flags != INVALID_FILE_ATTRIBUTES && (flags & FILE_ATTRIBUTE_REPARSE_POINT))
             return true;
@@ -667,7 +693,7 @@ fs::path DetectSteam(const fs::path &steamDirectory) {
                 if (library.key.empty() || library.key.find_first_not_of("0123456789") != std::string::npos) continue;
                 const auto *path = library.object ? FindVdf(library.children, "path") : &library;
                 if (path && !path->object && !path->value.empty()) {
-                    fs::path root = live::desktop::Wide(path->value);
+                    fs::path root = steamPath(path->value);
                     if (root.is_absolute()) roots.push_back(std::move(root));
                 }
             }
@@ -687,6 +713,9 @@ fs::path DetectSteam() {
         return RegGetValueW(hive, L"Software\\Valve\\Steam", value, RRF_RT_REG_SZ | view,
                            nullptr, path, &size) == ERROR_SUCCESS ? fs::path(path) : fs::path{};
     };
+    if (runningUnderWine())
+        if (const auto root = steamRootFromEnvironment(); !root.empty())
+            if (const auto game = DetectSteam(root); !game.empty()) return game;
     for (const auto &root : {registryRoot(HKEY_CURRENT_USER, L"SteamPath", 0),
                             registryRoot(HKEY_LOCAL_MACHINE, L"InstallPath", RRF_SUBKEY_WOW6432KEY),
                             registryRoot(HKEY_LOCAL_MACHINE, L"InstallPath", RRF_SUBKEY_WOW6464KEY)})

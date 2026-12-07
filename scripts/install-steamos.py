@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+"""Launch the Windows setup in the installed CoD4 Proton prefix on SteamOS."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+
+
+APP_ID = "7940"
+TOKEN = re.compile(r'"((?:\\.|[^"\\])*)"|([{}])')
+
+
+def vdf_tokens(text: str):
+    for match in TOKEN.finditer(text):
+        if match.group(2):
+            yield match.group(2)
+        else:
+            yield re.sub(r'\\(["\\])', r'\1', match.group(1))
+
+
+def parse_vdf(path: Path):
+    try:
+        tokens = iter(vdf_tokens(path.read_text(encoding="utf-8-sig", errors="replace")))
+        root = {}
+
+        def read_object(result: dict, closing: bool = False):
+            while True:
+                try:
+                    key = next(tokens)
+                except StopIteration:
+                    if closing:
+                        raise ValueError("unterminated VDF object")
+                    return
+                if key == "}" and closing:
+                    return
+                if key in ("{", "}"):
+                    raise ValueError("invalid VDF key")
+                value = next(tokens)
+                if value == "{":
+                    child = {}
+                    read_object(child, True)
+                    result[key] = child
+                elif value in ("}", "{"):
+                    raise ValueError("invalid VDF value")
+                else:
+                    result[key] = value
+
+        read_object(root)
+        return root
+    except (OSError, ValueError, StopIteration):
+        return {}
+
+
+def get_ci(mapping, key, default=None):
+    if not isinstance(mapping, dict):
+        return default
+    return next((value for name, value in mapping.items() if name.lower() == key.lower()), default)
+
+
+def steam_locations(home: Path):
+    candidates = (
+        home / ".local/share/Steam",
+        home / ".steam/steam",
+        home / ".steam/root",
+        home / ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+    )
+    roots = []
+    for path in candidates:
+        if path.is_dir():
+            resolved = path.resolve()
+            if resolved not in roots:
+                roots.append(resolved)
+
+    libraries = []
+    for root in roots:
+        if root not in libraries:
+            libraries.append(root)
+        vdf = parse_vdf(root / "steamapps/libraryfolders.vdf")
+        folders = get_ci(vdf, "libraryfolders", {})
+        if isinstance(folders, dict):
+            for key, value in folders.items():
+                if not key.isdigit():
+                    continue
+                library_path = get_ci(value, "path") if isinstance(value, dict) else value
+                if library_path:
+                    resolved = Path(library_path).expanduser()
+                    if resolved.is_dir():
+                        resolved = resolved.resolve()
+                        if resolved not in libraries:
+                            libraries.append(resolved)
+    return roots, libraries
+
+
+def discover_game(home: Path):
+    roots, libraries = steam_locations(home)
+    for library in libraries:
+        manifest = parse_vdf(library / "steamapps/appmanifest_7940.acf")
+        state = get_ci(manifest, "AppState", {})
+        if get_ci(state, "appid") != APP_ID:
+            continue
+        install_dir = get_ci(state, "installdir")
+        if not install_dir or Path(install_dir).name != install_dir:
+            continue
+        game = library / "steamapps/common" / install_dir
+        if all((game / item).exists() for item in ("iw3mp.exe", "main", "zone", "localization.txt")):
+            root = next((item for item in roots if (item / "steamapps").exists()), None)
+            if root is None:
+                root = library
+            return root, library, game.resolve(), libraries
+    return None
+
+
+def proton_candidates(libraries, home: Path):
+    found = []
+    for library in libraries:
+        common = library / "steamapps/common"
+        try:
+            for path in common.glob("Proton*/proton"):
+                if path.is_file() and os.access(path, os.X_OK):
+                    found.append(path.resolve())
+        except OSError:
+            continue
+    for common in (home / ".local/share/Steam/compatibilitytools.d",
+                   home / ".steam/root/compatibilitytools.d"):
+        try:
+            for path in common.glob("*/proton"):
+                if path.is_file() and os.access(path, os.X_OK):
+                    found.append(path.resolve())
+        except OSError:
+            continue
+    def rank(path: Path):
+        name = path.parent.name.lower()
+        numbers = tuple(int(value) for value in re.findall(r"\d+", name))
+        return ("experimental" in name, "hotfix" in name, numbers)
+    return sorted(set(found), key=rank, reverse=True)
+
+
+def dialog(kind: str, message: str):
+    if shutil.which("kdialog"):
+        command = ["kdialog", "--error" if kind == "error" else "--msgbox", message]
+    elif shutil.which("zenity"):
+        command = ["zenity", "--error" if kind == "error" else "--info", "--text", message]
+    else:
+        print(message, file=sys.stderr if kind == "error" else sys.stdout)
+        return
+    subprocess.run(command, check=False)
+
+
+def choose_installer(script_dir: Path, supplied: str | None):
+    if supplied:
+        path = Path(supplied).expanduser().resolve()
+        if path.is_file():
+            return path
+        raise RuntimeError(f"Setup file not found: {path}")
+    nearby = sorted(script_dir.glob("cod4-live-*-windows-setup.exe"),
+                    key=lambda path: path.stat().st_mtime, reverse=True)
+    nearby += sorted((Path.home() / "Downloads").glob("cod4-live-*-windows-setup.exe"),
+                     key=lambda path: path.stat().st_mtime, reverse=True)
+    if nearby:
+        return nearby[0].resolve()
+    if shutil.which("kdialog"):
+        result = subprocess.run(["kdialog", "--getopenfilename", str(Path.home() / "Downloads"),
+                                 "Windows setup (*.exe)"], text=True, capture_output=True)
+        if result.returncode == 0 and result.stdout.strip():
+            return Path(result.stdout.strip()).resolve()
+    if shutil.which("zenity"):
+        result = subprocess.run(["zenity", "--file-selection", "--title=Select cod4-live Windows setup",
+                                 "--file-filter=Windows setup | *.exe"], text=True, capture_output=True)
+        if result.returncode == 0 and result.stdout.strip():
+            return Path(result.stdout.strip()).resolve()
+    raise RuntimeError("Put cod4-live-*-windows-setup.exe beside this script or in Downloads, then rerun it.")
+
+
+def make_launcher(proton: Path, steam_root: Path, prefix: Path, exe: Path):
+    app_dir = Path.home() / ".local/share/cod4-live"
+    app_dir.mkdir(parents=True, exist_ok=True)
+    launcher = app_dir / "cod4-live-steamos.sh"
+    lines = [
+        "#!/usr/bin/env bash",
+        "set -euo pipefail",
+        "exec env \\",
+        f"  STEAM_COMPAT_CLIENT_INSTALL_PATH={shlex.quote(str(steam_root))} \\",
+        f"  STEAM_COMPAT_DATA_PATH={shlex.quote(str(prefix))} \\",
+        "  STEAM_COMPAT_APP_ID=7940 SteamAppId=7940 SteamGameId=7940 \\",
+        f"  {shlex.quote(str(proton))} run {shlex.quote(str(exe))} \"$@\"",
+        "",
+    ]
+    launcher.write_text("\n".join(lines), encoding="utf-8")
+    launcher.chmod(0o755)
+
+    applications = Path.home() / ".local/share/applications"
+    applications.mkdir(parents=True, exist_ok=True)
+    desktop = applications / "cod4-live.desktop"
+    desktop_path = str(launcher).replace("\\", "\\\\").replace('"', '\\"')
+    desktop_exec = f'/bin/bash "{desktop_path}"'
+    desktop.write_text(
+        "[Desktop Entry]\nType=Application\nName=cod4-live\n"
+        f"Exec={desktop_exec}\nTerminal=false\nStartupNotify=false\nCategories=Game;\n",
+        encoding="utf-8",
+    )
+    return launcher, desktop
+
+
+def main():
+    if not sys.platform.startswith("linux") or not Path("/etc/os-release").exists():
+        raise RuntimeError("Run this installer from SteamOS Desktop Mode on the Steam Deck.")
+    home = Path.home()
+    result = discover_game(home)
+    if not result:
+        raise RuntimeError("Steam app 7940 was not found. Install Call of Duty 4 (2007) in Steam, then rerun this installer.")
+    steam_root, library, game, libraries = result
+    proton_options = proton_candidates(libraries, home)
+    if not proton_options:
+        raise RuntimeError("No Proton version is installed. In Steam, enable Proton Experimental for Call of Duty 4 and launch the game once, then rerun this installer.")
+    proton = proton_options[0]
+    prefix = next((item / "steamapps/compatdata" / APP_ID
+                   for item in libraries
+                   if (item / "steamapps/compatdata" / APP_ID / "pfx").is_dir()),
+                  library / "steamapps/compatdata" / APP_ID)
+    prefix.mkdir(parents=True, exist_ok=True)
+    installer = choose_installer(Path(__file__).resolve().parent,
+                                 sys.argv[1] if len(sys.argv) > 1 else None)
+    info = ("cod4-live setup will use your installed Steam CoD4 data and the game's Proton prefix.\n\n"
+            f"Game: {game}\nProton: {proton.parent.name}\n\n"
+            "The Windows setup opens next. Keep its output folder at the default C: path.")
+    if shutil.which("kdialog"):
+        approved = subprocess.run(["kdialog", "--yesno", info, "--title", "Install cod4-live on SteamOS"])
+        if approved.returncode != 0:
+            return 1
+    elif shutil.which("zenity"):
+        approved = subprocess.run(["zenity", "--question", "--text", info,
+                                   "--title=Install cod4-live on SteamOS"])
+        if approved.returncode != 0:
+            return 1
+    else:
+        print(info)
+
+    environment = os.environ.copy()
+    environment.update({
+        "STEAM_COMPAT_CLIENT_INSTALL_PATH": str(steam_root),
+        "STEAM_COMPAT_DATA_PATH": str(prefix),
+        "STEAM_COMPAT_APP_ID": APP_ID,
+        "SteamAppId": APP_ID,
+        "SteamGameId": APP_ID,
+        "STEAM_COMPAT_INSTALL_PATH": str(game),
+    })
+    completed = subprocess.run([str(proton), "run", str(installer)], env=environment)
+    if completed.returncode:
+        raise RuntimeError(f"Windows setup exited with status {completed.returncode}.")
+
+    drive_c = prefix / "pfx/drive_c/users"
+    installed = []
+    if drive_c.is_dir():
+        for user in drive_c.iterdir():
+            exe = user / "AppData/Local/cod4-live/cod4-live.exe"
+            if exe.is_file():
+                installed.append(exe.resolve())
+    if not installed:
+        raise RuntimeError("Setup closed without a cod4-live install. Rerun this helper and keep the default output folder.")
+
+    launcher, desktop = make_launcher(proton, steam_root, prefix, installed[0])
+    message = ("cod4-live is installed.\n\n"
+               f"Steam Deck launcher: {launcher}\n\n"
+               "To use Steam Input, open Steam in Desktop Mode, choose Games > Add a Non-Steam Game, "
+               "browse to this launcher, then select a Gamepad layout in Controller settings. "
+               "Leave Steam compatibility override off; the launcher already uses the CoD4 Proton prefix.\n\n"
+               f"A KDE app-menu shortcut was added: {desktop}")
+    dialog("info", message)
+    print(message)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (RuntimeError, OSError) as error:
+        dialog("error", str(error))
+        raise SystemExit(1)

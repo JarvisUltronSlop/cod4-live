@@ -1,4 +1,4 @@
-param([string]$Configuration = 'Release', [switch]$SkipBuild, [switch]$TestPayload)
+param([string]$Configuration = 'Release', [switch]$SkipBuild, [switch]$TestPayload, [switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $releaseVersion = (Get-Content -LiteralPath (Join-Path $projectRoot 'VERSION') -Raw).Trim()
@@ -77,8 +77,10 @@ $buildRoot = Join-Path $projectRoot 'build-installer'
 if ($LASTEXITCODE) { throw 'Installer configure failed' }
 & cmake --build $buildRoot --config $Configuration --parallel 8
 if ($LASTEXITCODE) { throw 'Installer build failed' }
-& ctest --test-dir $buildRoot -C $Configuration --output-on-failure
-if ($LASTEXITCODE) { throw 'Installer tests failed' }
+if (!$SkipTests) {
+    & ctest --test-dir $buildRoot -C $Configuration --output-on-failure
+    if ($LASTEXITCODE) { throw 'Installer tests failed' }
+}
 if (!$TestPayload) {
     Copy-Item -LiteralPath (Join-Path $buildRoot "$Configuration/cod4-live_setup.exe") -Destination $outputRoot -Force
     & git -C $projectRoot archive --format=zip ('--output='+ (Join-Path $outputRoot 'cod4-live-source.zip')) HEAD

@@ -4,7 +4,7 @@ Own and install Steam's Call of Duty 4: Modern Warfare (2007), app 7940.
 Modern Warfare Remastered and later games do not provide the correct data.
 
 1. Download the Windows installer from the [GitHub release](https://github.com/JarvisUltronSlop/cod4-live/releases)
-   and run it (`cod4-live-0.1.2-windows-setup.exe` for version 0.1.2).
+   and run it (`cod4-live-0.1.3-windows-setup.exe` for version 0.1.3).
 2. Select the vanilla Steam CoD4 directory containing `iw3mp.exe`, `main`, `zone`,
    and `localization.txt`. Setup reads Steam's app-7940 installation manifest
    across its libraries; use Browse if automatic detection cannot find it.
@@ -94,31 +94,16 @@ GitHub release assets add their version numbers to these source archive names.
 
 ## Steam Deck / SteamOS
 
-The Deck helper runs the Windows client through Proton; it is not a native Linux
-build. Install Steam's Call of Duty 4 (2007, app 7940) and sign in to the owning
-account. In Desktop Mode, download these three files from the release into the
-same folder:
-
-- `cod4-live-0.1.2-windows-setup.exe`
-- `install-steamos.sh`
-- `install-steamos.py`
-
-Open Konsole in that folder and run:
+The Steam Deck installer is one file, `cod4-live-steamos.sh`, that runs the
+Windows client through Proton (not a native Linux build). Install Steam's Call
+of Duty 4 (2007, app 7940) and launch it once, switch to Desktop Mode, open
+Konsole and run:
 
 ```sh
-bash ./install-steamos.sh
+curl -fL -o ~/Downloads/cod4-live-steamos.sh https://github.com/JarvisUltronSlop/cod4-live/releases/latest/download/cod4-live-steamos.sh && bash ~/Downloads/cod4-live-steamos.sh
 ```
 
-The helper finds app 7940 in Steam's libraries, selects an installed Proton
-version, and launches setup in CoD4's Proton prefix. Keep the Windows setup's
-default `C:` output folder; it installs `cod4-live` inside that prefix. The
-helper creates a KDE app-menu launcher at `cod4-live` and a Steam Deck launcher
-under `~/.local/share/cod4-live/`.
-
-For controller support, open Steam in Desktop Mode, choose **Games → Add a
-Non-Steam Game**, browse to `~/.local/share/cod4-live/cod4-live-steamos.sh`, and
-add it. In the new Steam entry's Controller settings, choose a **Gamepad**
-layout. Leave Steam's compatibility override off: the launcher selects the
-CoD4 Proton prefix and app ID itself. Keep Steam signed in while playing so
-direct ownership verification can complete.
-Private GitHub backup alone does not provide source access to binary recipients.
+It finds CoD4 in any Steam library, uses CoD4's own Proton version and prefix,
+opens this setup there (keep the default `C:` output folder), then adds a
+**cod4-live** entry to Steam. See
+[`INSTALL-STEAMOS.md`](INSTALL-STEAMOS.md) for details.

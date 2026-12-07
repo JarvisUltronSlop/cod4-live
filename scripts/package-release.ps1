@@ -15,6 +15,14 @@ foreach ($binary in @('dist/cod4-live_setup.exe','runtime/cod4-live.exe','runtim
         throw "Version mismatch in $binary; rebuild before preparing the release"
     }
 }
+# Stable name so releases/latest/download/cod4-live-steamos.sh always works.
+$oneFile = Join-Path $distRoot 'cod4-live-steamos.sh'
+& python (Join-Path $projectRoot 'scripts/package-steamos-onefile.py') `
+    --version $version `
+    --installer (Join-Path $distRoot 'cod4-live_setup.exe') `
+    --helper (Join-Path $projectRoot 'scripts/install-steamos.py') `
+    --output $oneFile
+if ($LASTEXITCODE) { throw 'SteamOS one-file installer packaging failed' }
 $pins = Get-Content -LiteralPath (Join-Path $projectRoot 'upstream-lock.json') -Raw | ConvertFrom-Json
 $releaseRoot = Join-Path $distRoot "releases/$version"
 New-Item -ItemType Directory -Path $releaseRoot -Force | Out-Null
@@ -24,8 +32,7 @@ $files = [ordered]@{
     "OpenAL-Soft-$($pins.OpenAL.version)-source.zip" = 'dist/OpenAL-Soft-source.zip'
     'INSTALL.txt' = 'docs/INSTALLER.md'
     'INSTALL-STEAMOS.txt' = 'docs/INSTALL-STEAMOS.md'
-    'install-steamos.sh' = 'scripts/install-steamos.sh'
-    'install-steamos.py' = 'scripts/install-steamos.py'
+    'cod4-live-steamos.sh' = 'dist/cod4-live-steamos.sh'
     'build.json' = 'dist/build.json'
 }
 foreach ($entry in $files.GetEnumerator()) {

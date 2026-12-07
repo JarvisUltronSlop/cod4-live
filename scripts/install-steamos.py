@@ -9,6 +9,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import urllib.parse
 
 
 APP_ID = "7940"
@@ -115,6 +116,46 @@ def discover_game(home: Path):
     return None
 
 
+def proton_version(proton: Path):
+    """Return the prefix version a Proton build writes, e.g. '9.0-203'."""
+    try:
+        fields = (proton.parent / "version").read_text(encoding="utf-8", errors="replace").split()
+    except OSError:
+        return None
+    if len(fields) < 2:
+        return None
+    name = fields[1]
+    return name[len("proton-"):] if name.startswith("proton-") else name
+
+
+def choose_proton(options, prefix: Path):
+    """Prefer the Proton that already owns CoD4's prefix, so it is never downgraded."""
+    try:
+        wanted = (prefix / "version").read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        wanted = ""
+    if wanted:
+        for proton in options:
+            if proton_version(proton) == wanted:
+                return proton
+    return options[0]
+
+
+def add_to_steam(launcher: Path):
+    """Ask the running Steam client to add the launcher as a non-Steam game."""
+    helper = shutil.which("steamos-add-to-steam")
+    if helper:
+        return subprocess.run([helper, str(launcher)], check=False,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    opener = shutil.which("steam") or shutil.which("xdg-open")
+    if not opener:
+        return False
+    url = "steam://addnonsteamgame/" + urllib.parse.quote(str(launcher), safe="")
+    Path("/tmp/addnonsteamgamefile").touch()
+    return subprocess.run([opener, url], check=False, stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL).returncode == 0
+
+
 def proton_candidates(libraries, home: Path):
     found = []
     for library in libraries:
@@ -179,10 +220,19 @@ def choose_installer(script_dir: Path, supplied: str | None):
 def make_launcher(proton: Path, steam_root: Path, prefix: Path, exe: Path):
     app_dir = Path.home() / ".local/share/cod4-live"
     app_dir.mkdir(parents=True, exist_ok=True)
-    launcher = app_dir / "cod4-live-steamos.sh"
+    # No extension: Steam names a non-Steam shortcut after the file name.
+    launcher = app_dir / "cod4-live"
+    stale = app_dir / "cod4-live-steamos.sh"
+    if stale.is_file():
+        stale.unlink()
     lines = [
         "#!/usr/bin/env bash",
         "set -euo pipefail",
+        f"if [[ ! -f {shlex.quote(str(exe))} || ! -x {shlex.quote(str(proton))} ]]; then",
+        "  message='cod4-live or its Proton version is missing. Download and run the cod4-live Steam Deck installer again.'",
+        "  command -v kdialog >/dev/null && kdialog --error \"$message\" || printf '%s\\n' \"$message\" >&2",
+        "  exit 1",
+        "fi",
         "exec env \\",
         f"  STEAM_COMPAT_CLIENT_INSTALL_PATH={shlex.quote(str(steam_root))} \\",
         f"  STEAM_COMPAT_DATA_PATH={shlex.quote(str(prefix))} \\",
@@ -217,12 +267,12 @@ def main():
     proton_options = proton_candidates(libraries, home)
     if not proton_options:
         raise RuntimeError("No Proton version is installed. In Steam, enable Proton Experimental for Call of Duty 4 and launch the game once, then rerun this installer.")
-    proton = proton_options[0]
     prefix = next((item / "steamapps/compatdata" / APP_ID
                    for item in libraries
                    if (item / "steamapps/compatdata" / APP_ID / "pfx").is_dir()),
                   library / "steamapps/compatdata" / APP_ID)
     prefix.mkdir(parents=True, exist_ok=True)
+    proton = choose_proton(proton_options, prefix)
     installer = choose_installer(Path(__file__).resolve().parent,
                                  sys.argv[1] if len(sys.argv) > 1 else None)
     info = ("cod4-live setup will use your installed Steam CoD4 data and the game's Proton prefix.\n\n"
@@ -263,15 +313,21 @@ def main():
     if not installed:
         raise RuntimeError("Setup closed without a cod4-live install. Rerun this helper and keep the default output folder.")
 
+    installed.sort(key=lambda path: path.stat().st_mtime, reverse=True)
     launcher, desktop = make_launcher(proton, steam_root, prefix, installed[0])
+    if add_to_steam(launcher):
+        steam_step = ("Steam was asked to add \"cod4-live\" to your library. If it is not there, "
+                      "choose Games > Add a Non-Steam Game in Steam and browse to the launcher below.")
+    else:
+        steam_step = ("Add it to Steam: choose Games > Add a Non-Steam Game in Steam, "
+                      "then browse to the launcher below.")
     message = ("cod4-live is installed.\n\n"
-               f"Steam Deck launcher: {launcher}\n\n"
-               "To use Steam Input, open Steam in Desktop Mode, choose Games > Add a Non-Steam Game, "
-               "browse to this launcher, then select a Gamepad layout in Controller settings. "
-               "Leave Steam compatibility override off; the launcher already uses the CoD4 Proton prefix.\n\n"
-               f"A KDE app-menu shortcut was added: {desktop}")
+               f"{steam_step}\n\nLauncher: {launcher}\n\n"
+               "Leave Steam's compatibility option off for the cod4-live entry; the launcher "
+               "already runs it with Proton. Return to Gaming Mode and play from your library.")
+    if shutil.which("kdialog") or shutil.which("zenity"):
+        print(message)
     dialog("info", message)
-    print(message)
     return 0
 
 

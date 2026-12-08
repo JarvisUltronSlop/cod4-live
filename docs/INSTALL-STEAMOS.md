@@ -49,4 +49,8 @@ browse to `/home/deck/.local/share/cod4-live/cod4-live` and add it.
 
 Leave the cod4-live entry's Compatibility option off: the launcher already runs
 the game with CoD4's Proton. Keep Steam signed in while playing for the
-ownership check. To update, run the newest `cod4-live-steamos.sh` again.
+ownership check. To update, run the installer again: it removes the old
+install first (keeping your settings and profile) so only one copy uses space.
+
+After each game session the launcher copies the game's logs to
+`~/Desktop/cod4-live-logs/`. Attach `console_mp.log` from there to bug reports.

@@ -141,8 +141,48 @@ def choose_proton(options, prefix: Path):
     return options[0]
 
 
+def already_in_steam(launcher: Path):
+    """True when a Steam account's shortcuts.vdf already points at the launcher."""
+    needle = str(launcher).encode()
+    for root in (Path.home() / ".local/share/Steam", Path.home() / ".steam/steam"):
+        for shortcuts in root.glob("userdata/*/config/shortcuts.vdf"):
+            try:
+                if needle in shortcuts.read_bytes():
+                    return True
+            except OSError:
+                continue
+    return False
+
+
+def remove_old_installs(prefix: Path, home: Path):
+    """Delete earlier cod4-live installs so an update does not keep two copies.
+
+    Only folders that contain cod4-live.exe are removed. The newest install's
+    players folder (settings and profiles) is moved aside and returned so it
+    can be restored into the new install.
+    """
+    candidates = list((prefix / "pfx/drive_c/users").glob("*/AppData/Local/cod4-live"))
+    candidates.append(home / "Desktop/cod4live")  # earlier manual Proton attempts
+    installs = [path for path in candidates
+                if path.is_dir() and not path.is_symlink() and (path / "cod4-live.exe").is_file()]
+    installs.sort(key=lambda path: (path / "cod4-live.exe").stat().st_mtime, reverse=True)
+    keep = prefix / "cod4-live-update"
+    # Settings left by an update that was interrupted before setup finished.
+    saved = keep / "players" if (keep / "players").is_dir() else None
+    for install in installs:
+        players = install / "players"
+        if saved is None and players.is_dir() and not players.is_symlink():
+            keep.mkdir(parents=True, exist_ok=True)
+            saved = keep / "players"
+            shutil.move(str(players), str(saved))
+        shutil.rmtree(install)
+    return saved
+
+
 def add_to_steam(launcher: Path):
     """Ask the running Steam client to add the launcher as a non-Steam game."""
+    if already_in_steam(launcher):
+        return True
     helper = shutil.which("steamos-add-to-steam")
     if helper:
         return subprocess.run([helper, str(launcher)], check=False,
@@ -233,11 +273,24 @@ def make_launcher(proton: Path, steam_root: Path, prefix: Path, exe: Path):
         "  command -v kdialog >/dev/null && kdialog --error \"$message\" || printf '%s\\n' \"$message\" >&2",
         "  exit 1",
         "fi",
-        "exec env \\",
+        # Keep a log of the last launch for troubleshooting.
+        "exec > \"$HOME/.local/share/cod4-live/last-launch.log\" 2>&1",
+        "echo \"cod4-live launch $(date) SteamGameId=${SteamGameId:-unset}\"",
+        # Gaming Mode (gamescope) only shows windows tagged with the id of the
+        # Steam entry that launched them, which Proton reads from SteamGameId.
+        # Keep Steam's value; SteamAppId=7940 still drives the ownership check.
+        "status=0",
+        "env \\",
         f"  STEAM_COMPAT_CLIENT_INSTALL_PATH={shlex.quote(str(steam_root))} \\",
         f"  STEAM_COMPAT_DATA_PATH={shlex.quote(str(prefix))} \\",
-        "  STEAM_COMPAT_APP_ID=7940 SteamAppId=7940 SteamGameId=7940 \\",
-        f"  {shlex.quote(str(proton))} run {shlex.quote(str(exe))} \"$@\"",
+        "  STEAM_COMPAT_APP_ID=7940 SteamAppId=7940 SteamGameId=\"${SteamGameId:-7940}\" \\",
+        f"  {shlex.quote(str(proton))} run {shlex.quote(str(exe))} +set logfile 2 \"$@\" || status=$?",
+        # Copy the game's logs somewhere easy to find and attach to a bug report.
+        "logs=\"$HOME/Desktop/cod4-live-logs\"",
+        "mkdir -p \"$logs\"",
+        f"cp -f {shlex.quote(str(exe.parent / 'main'))}/*.log \"$logs/\" 2>/dev/null || true",
+        "cp -f \"$HOME/.local/share/cod4-live/last-launch.log\" \"$logs/launcher.log\" 2>/dev/null || true",
+        "exit \"$status\"",
         "",
     ]
     launcher.write_text("\n".join(lines), encoding="utf-8")
@@ -277,6 +330,8 @@ def main():
                                  sys.argv[1] if len(sys.argv) > 1 else None)
     info = ("cod4-live setup will use your installed Steam CoD4 data and the game's Proton prefix.\n\n"
             f"Game: {game}\nProton: {proton.parent.name}\n\n"
+            "Any existing cod4-live install is removed first to save space; "
+            "your settings and player profile are kept.\n\n"
             "The Windows setup opens next. Keep its output folder at the default C: path.")
     if shutil.which("kdialog"):
         approved = subprocess.run(["kdialog", "--yesno", info, "--title", "Install cod4-live on SteamOS"])
@@ -289,6 +344,8 @@ def main():
             return 1
     else:
         print(info)
+
+    saved_players = remove_old_installs(prefix, home)
 
     environment = os.environ.copy()
     environment.update({
@@ -311,9 +368,16 @@ def main():
             if exe.is_file():
                 installed.append(exe.resolve())
     if not installed:
-        raise RuntimeError("Setup closed without a cod4-live install. Rerun this helper and keep the default output folder.")
+        raise RuntimeError("Setup closed without a cod4-live install. Rerun this helper and keep the default output folder."
+                           + (f"\n\nYour saved settings are in {saved_players}" if saved_players else ""))
 
     installed.sort(key=lambda path: path.stat().st_mtime, reverse=True)
+    if saved_players:
+        target = installed[0].parent / "players"
+        if target.exists():
+            shutil.rmtree(target)
+        shutil.move(str(saved_players), str(target))
+        shutil.rmtree(saved_players.parent, ignore_errors=True)
     launcher, desktop = make_launcher(proton, steam_root, prefix, installed[0])
     if add_to_steam(launcher):
         steam_step = ("Steam was asked to add \"cod4-live\" to your library. If it is not there, "
